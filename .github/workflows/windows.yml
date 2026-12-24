@@ -1,0 +1,74 @@
+name: Build Windows
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Prepare app
+        run: |
+          mkdir -p app build
+          cp index.html share.js app/
+          cp icon.png build/icon.png
+          sed -i 's|</body>|<script src="share.js"></script></body>|' app/index.html
+          sed -i 's|else el.remove()|else window.close()|' app/index.html
+          cat > desktop.css <<'CSS'
+          <style>
+          @media (min-width:900px){
+          body{max-width:1200px;font-size:17px;padding-inline:32px}
+          .bar{max-width:640px;margin-inline:auto}
+          .hlast{max-width:720px;margin-inline:auto}
+          .hgrid{grid-template-columns:repeat(5,1fr);gap:40px 20px;max-width:1000px;margin:40px auto 0}
+          .hgrid span{width:110px;height:110px;border-radius:30px}
+          .hgrid svg.ic{width:54px;height:54px}
+          .hgrid button{font-size:17px}
+          .g>*,.g input{font-size:16px}
+          #set:not(.hide){columns:2;column-gap:20px}
+          #set .card{break-inside:avoid;margin-bottom:16px}
+          #kal,#sc{max-width:520px;margin-inline:auto}
+          }
+          </style>
+          CSS
+          sed -i '0,/<\/head>/{/<\/head>/e cat desktop.css
+          }' app/index.html
+          cat > app/main.js <<'JS'
+          const { app, BrowserWindow, Menu } = require('electron')
+          app.whenReady().then(() => {
+            Menu.setApplicationMenu(null)
+            const win = new BrowserWindow({ width: 1280, height: 800, minWidth: 900, minHeight: 600, title: 'فاکتور' })
+            win.maximize()
+            win.loadFile('app/index.html')
+          })
+          app.on('window-all-closed', () => app.quit())
+          JS
+          cat > package.json <<'JSON'
+          {
+            "name": "faktor",
+            "version": "1.0.0",
+            "description": "Faktor",
+            "author": "Ermia",
+            "main": "app/main.js",
+            "build": {
+              "appId": "com.ermia.faktor",
+              "productName": "Faktor",
+              "files": ["app/**"],
+              "win": { "target": "portable", "icon": "build/icon.png" }
+            }
+          }
+          JSON
+          npm i -D electron@37 electron-builder@26
+          npm i html5-qrcode@2.3.8
+          cp node_modules/html5-qrcode/html5-qrcode.min.js app/
+      - name: Build
+        run: npx electron-builder --win --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: faktor-windows
+          path: dist/*.exe
